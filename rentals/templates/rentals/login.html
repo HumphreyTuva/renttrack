@@ -1,0 +1,25 @@
+{% extends "rentals/base.html" %}
+{% block title %}Log in — RentTrack{% endblock %}
+{% block auth_content %}
+<div style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;">
+  <div class="card" style="width:100%; max-width:380px;">
+    <div class="brand" style="margin-bottom:6px;"><span class="dot" style="width:10px;height:10px;border-radius:50%;background:#fbbf24;display:inline-block;box-shadow:0 0 12px #fbbf24;"></span> RentTrack</div>
+    <p class="muted" style="margin-top:0;">Caretaker sign in</p>
+    {% if messages %}
+    <ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="field">
+        <label>Username</label>
+        <input type="text" name="username" required autofocus>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" name="password" required>
+      </div>
+      <button type="submit" class="btn btn-amber" style="width:100%; justify-content:center;">Log in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

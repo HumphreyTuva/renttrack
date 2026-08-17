@@ -1,0 +1,152 @@
+{% extends "rentals/base.html" %}
+{% block title %}My Rent — RentTrack{% endblock %}
+{% block content %}
+<h1>Hi {{ tenant.name|default:"there" }} 👋</h1>
+<p class="muted" style="margin-bottom:22px;">{{ tenant.unit }} &middot; {{ period.month|date:"F Y" }}</p>
+
+<div class="grid grid-3" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="stat-label">Rent due</div>
+    <div class="stat-value">KES {{ period.amount_due|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Paid so far</div>
+    <div class="stat-value" style="color:#34d399;">KES {{ period.amount_paid|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Balance</div>
+    <div class="stat-value" style="color:#fbbf24;" id="balance-value">KES {{ period.balance|floatformat:0 }}</div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="section-head">
+    <h3 style="margin:0;">Pay rent</h3>
+    <span class="badge badge-{{ period.status }}" id="status-badge">
+      <span class="badge-dot"></span>
+      <span id="status-text">
+        {% if period.status == "full" %}Paid in full{% elif period.status == "partial" %}Partial payment{% else %}Unpaid{% endif %}
+      </span>
+    </span>
+  </div>
+  <p class="muted" style="font-size:0.85rem;">Pay the full balance or any part of it — the caretaker sees it update instantly, straight from M-Pesa. No screenshots, no forwarding messages.</p>
+
+  {% if period.balance > 0 %}
+  <form method="post" action="{% url 'tenant_pay' %}" id="pay-form">
+    {% csrf_token %}
+    <div class="stack-form">
+      <div class="field">
+        <label>Amount to pay (KES)</label>
+        <input type="number" name="amount" min="1" max="{{ period.balance|floatformat:0 }}" value="{{ period.balance|floatformat:0 }}" required id="amount-input">
+      </div>
+      <button type="submit" class="btn btn-amber" id="pay-btn">Pay with M-Pesa</button>
+    </div>
+
+    <div style="margin-top:12px;">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:0;">
+        <input type="checkbox" id="someone-else-toggle" style="width:auto;">
+        <span style="font-size:0.85rem; color:var(--text-dim);">Someone else is paying for me (e.g. a parent)</span>
+      </label>
+      <div id="payer-fields" class="stack-form" style="display:none; margin-top:12px;">
+        <div class="field">
+          <label>Their phone number</label>
+          <input type="text" name="payer_phone" id="payer-phone-input" placeholder="e.g. 0712345678">
+          <p class="muted" style="font-size:0.75rem; margin:6px 0 0;">The M-Pesa PIN prompt will go to this number instead. It's still recorded against your rent.</p>
+        </div>
+        <div class="field">
+          <label>Note (optional)</label>
+          <input type="text" name="payer_note" placeholder="e.g. Paid by my mother">
+        </div>
+      </div>
+    </div>
+  </form>
+  <p class="muted" style="font-size:0.8rem; margin-top:10px; margin-bottom:0;" id="pay-hint"></p>
+  {% else %}
+  <p style="color:#34d399; font-weight:600; margin-bottom:0;">You're all paid up for {{ period.month|date:"F Y" }}. 🎉</p>
+  {% endif %}
+</div>
+
+<div class="card table-card">
+  <h3 style="margin-top:0;">Payment history</h3>
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Month</th><th>Receipt</th><th>Amount</th><th>Paid by</th><th>Status</th><th>Time</th></tr>
+    </thead>
+    <tbody>
+      {% for rp in history %}
+        {% for p in rp.payments.all %}
+        <tr>
+          <td data-label="Month">{{ rp.month|date:"M Y" }}</td>
+          <td data-label="Receipt">{{ p.mpesa_receipt|default:"—" }}</td>
+          <td data-label="Amount">KES {{ p.amount|floatformat:0 }}</td>
+          <td data-label="Paid by" class="muted">{{ p.payer_note|default:"You" }}</td>
+          <td data-label="Status">
+            <span class="badge badge-{% if p.status == 'success' %}full{% elif p.status == 'pending' %}partial{% else %}unpaid{% endif %}">
+              {{ p.get_status_display }}
+            </span>
+          </td>
+          <td data-label="Time" class="muted">{{ p.transaction_time|date:"d M, H:i"|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      {% empty %}
+      <tr><td colspan="6" data-label="" class="muted">No payments yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('pay-form');
+  var hint = document.getElementById('pay-hint');
+  var poll = null;
+
+  var toggle = document.getElementById('someone-else-toggle');
+  var payerFields = document.getElementById('payer-fields');
+  if (toggle && payerFields) {
+    toggle.addEventListener('change', function () {
+      payerFields.style.display = toggle.checked ? 'flex' : 'none';
+      if (!toggle.checked) {
+        document.getElementById('payer-phone-input').value = '';
+      }
+    });
+  }
+
+  function refreshStatus() {
+    fetch("{% url 'tenant_payment_status' %}")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        document.getElementById('balance-value').textContent = 'KES ' + parseFloat(data.balance).toFixed(0);
+        var statusText = document.getElementById('status-text');
+        var badge = document.getElementById('status-badge');
+        if (statusText) {
+          statusText.textContent = data.status === 'full' ? 'Paid in full' : (data.status === 'partial' ? 'Partial payment' : 'Unpaid');
+          badge.className = 'badge badge-' + data.status;
+        }
+        if (data.balance <= 0 && poll) {
+          clearInterval(poll);
+          hint.textContent = 'Payment confirmed. Thank you!';
+          setTimeout(function () { window.location.reload(); }, 1200);
+        }
+      });
+  }
+
+  if (form) {
+    form.addEventListener('submit', function () {
+      hint.textContent = 'STK push sent — check your phone and enter your M-Pesa PIN…';
+      document.getElementById('pay-btn').disabled = true;
+    });
+  }
+
+  {% if period.balance > 0 %}
+  // If we just came back from submitting a payment, poll for the callback result.
+  {% if messages %}
+  poll = setInterval(refreshStatus, 4000);
+  setTimeout(function () { if (poll) clearInterval(poll); }, 120000);
+  {% endif %}
+  {% endif %}
+})();
+</script>
+{% endblock %}

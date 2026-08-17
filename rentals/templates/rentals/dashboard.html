@@ -1,0 +1,61 @@
+{% extends "rentals/base.html" %}
+{% block title %}Dashboard — RentTrack{% endblock %}
+{% block content %}
+<h1>Rent collection — {{ month|date:"F Y" }}</h1>
+<p class="muted" style="margin-bottom:22px;">Live from M-Pesa. No forwarded messages, nothing typed in by hand.</p>
+
+<div class="grid grid-3" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="stat-label">Expected this month</div>
+    <div class="stat-value">KES {{ total_expected|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Collected so far</div>
+    <div class="stat-value" style="color:#34d399;">KES {{ total_collected|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Outstanding balance</div>
+    <div class="stat-value" style="color:#fbbf24;">KES {{ total_balance|floatformat:0 }}</div>
+  </div>
+</div>
+
+<div class="card table-card">
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Tenant</th>
+        <th>Unit</th>
+        <th>Due</th>
+        <th>Paid</th>
+        <th>Balance</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td data-label="Tenant">{{ row.tenant.name }}</td>
+        <td data-label="Unit" class="muted">{{ row.tenant.unit }}</td>
+        <td data-label="Due">KES {{ row.period.amount_due|floatformat:0 }}</td>
+        <td data-label="Paid">KES {{ row.period.amount_paid|floatformat:0 }}</td>
+        <td data-label="Balance">KES {{ row.period.balance|floatformat:0 }}</td>
+        <td data-label="Status">
+          <span class="badge badge-{{ row.period.status }}">
+            <span class="badge-dot"></span>
+            {% if row.period.status == "full" %}Paid in full
+            {% elif row.period.status == "partial" %}Partial
+            {% else %}Unpaid{% endif %}
+          </span>
+        </td>
+        <td data-label=""><a href="{% url 'tenant_detail' row.tenant.id %}" class="btn btn-ghost">View</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" data-label="" class="muted">No tenants assigned to your properties yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

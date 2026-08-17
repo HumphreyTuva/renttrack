@@ -1,0 +1,86 @@
+{% extends "rentals/base.html" %}
+{% block title %}{{ tenant.name }} — RentTrack{% endblock %}
+{% block content %}
+<a href="{% url 'dashboard' %}" class="muted" style="font-size:0.85rem;">&larr; Back to dashboard</a>
+<h1 style="margin-top:14px;">{{ tenant.name }}</h1>
+<p class="muted">{{ tenant.unit }} &middot; {{ tenant.phone }} &middot; Account ref: {{ tenant.account_reference }}</p>
+
+<div class="grid grid-3" style="margin:20px 0;">
+  <div class="card">
+    <div class="stat-label">Due this month</div>
+    <div class="stat-value">KES {{ period.amount_due|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Paid so far</div>
+    <div class="stat-value" style="color:#34d399;">KES {{ period.amount_paid|floatformat:0 }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Status</div>
+    <span class="badge badge-{{ period.status }}" style="margin-top:4px;">
+      <span class="badge-dot"></span>
+      {% if period.status == "full" %}Paid in full{% elif period.status == "partial" %}Partial payment{% else %}Unpaid{% endif %}
+    </span>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <h3 style="margin-top:0;">Send STK push</h3>
+  <p class="muted" style="font-size:0.85rem;">Prompts a phone directly for M-Pesa PIN entry. No SMS to forward or edit — the result comes straight from Safaricom. Defaults to {{ tenant.name }}'s own number, but you can send it to a parent or anyone else paying on their behalf — it still records against this tenant's rent.</p>
+  <form method="post" action="{% url 'initiate_payment' tenant.id %}">
+    {% csrf_token %}
+    <div class="stack-form">
+      <div class="field">
+        <label>Amount (KES)</label>
+        <input type="number" name="amount" min="1" value="{{ period.balance|floatformat:0 }}" required>
+      </div>
+      <div class="field">
+        <label>Phone to charge</label>
+        <input type="text" name="payer_phone" placeholder="{{ tenant.phone }}">
+      </div>
+      <div class="field">
+        <label>Note (optional)</label>
+        <input type="text" name="payer_note" placeholder="e.g. Paid by parent">
+      </div>
+      <button type="submit" class="btn btn-amber">Send STK push</button>
+    </div>
+  </form>
+</div>
+
+<div class="card table-card">
+  <h3 style="margin-top:0;">Payment history</h3>
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Month</th><th>Receipt</th><th>Amount</th><th>Paid from</th><th>Source</th><th>Status</th><th>Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for rp in history %}
+        {% for p in rp.payments.all %}
+        <tr>
+          <td data-label="Month">{{ rp.month|date:"M Y" }}</td>
+          <td data-label="Receipt">{{ p.mpesa_receipt|default:"—" }}</td>
+          <td data-label="Amount">KES {{ p.amount|floatformat:0 }}</td>
+          <td data-label="Paid from" class="muted">
+            {{ p.phone_used|default:"—" }}
+            {% if p.payer_note %}<br><span style="font-size:0.78rem;">{{ p.payer_note }}</span>{% endif %}
+            {% if p.phone_used and p.phone_used != tenant.phone %}<br><span style="font-size:0.75rem; color:#fbbf24;">≠ tenant's number</span>{% endif %}
+          </td>
+          <td data-label="Source" class="muted">{{ p.get_source_display }}</td>
+          <td data-label="Status">
+            <span class="badge badge-{% if p.status == 'success' %}full{% elif p.status == 'pending' %}partial{% else %}unpaid{% endif %}">
+              {{ p.get_status_display }}
+            </span>
+          </td>
+          <td data-label="Time" class="muted">{{ p.transaction_time|date:"d M, H:i"|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      {% empty %}
+      <tr><td colspan="7" data-label="" class="muted">No payments recorded yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
